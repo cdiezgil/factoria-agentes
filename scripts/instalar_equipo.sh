@@ -26,9 +26,10 @@ case "$PREFIX" in "$HOME"*) ok "npm instala en tu usuario ($PREFIX)" ;; *) mal "
 
 echo "== 2. Certificados de la empresa (inspección SSL)"
 CERT_LINEA=""
-prueba() { node "$@" -e "fetch('https://pi.dev').then(()=>process.exit(0)).catch(()=>process.exit(1))" 2>/dev/null; }
-if prueba; then ok "Node ya confía en los certificados"
-elif prueba --use-system-ca; then CERT_LINEA='export NODE_OPTIONS="--use-system-ca"'; export NODE_OPTIONS="--use-system-ca"; ok "con --use-system-ca"
+# Se prueba contra el registro de npm: algunos dominios (p. ej. pi.dev) los bloquea la red de la empresa
+prueba() { node "$@" -e "fetch('https://registry.npmjs.org/').then(()=>process.exit(0)).catch(e=>{console.error('    ('+(e.cause&&e.cause.code||e.message)+')');process.exit(1)})"; }
+if prueba 2>/dev/null; then ok "Node ya confía en los certificados"
+elif prueba --use-system-ca 2>/dev/null; then CERT_LINEA='export NODE_OPTIONS="--use-system-ca"'; export NODE_OPTIONS="--use-system-ca"; ok "con --use-system-ca"
 else
   B="$HOME/.corp-ca-bundle.pem"
   security find-certificate -a -p /Library/Keychains/System.keychain /System/Library/Keychains/SystemRootCertificates.keychain > "$B" 2>/dev/null
