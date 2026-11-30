@@ -42,7 +42,7 @@ echo "== Azure CLI"
 if [ -x "$AZ" ]; then
   ok "ya instalado en $AZ_ENV"
 else
-  python3 -m venv "$AZ_ENV" || { mal "no pude crear el entorno de Python"; exit 1; }
+  python3 -m venv "$AZ_ENV" || { mal "no pude crear el entorno de Python (en Ubuntu/WSL: sudo apt install python3-venv)"; exit 1; }
   "$AZ_ENV/bin/pip" install -q --upgrade pip >/dev/null 2>&1
   if "$AZ_ENV/bin/pip" install -q azure-cli || "$AZ_ENV/bin/pip" install -q --use-feature=truststore azure-cli; then
     ok "instalado en $AZ_ENV"
@@ -99,7 +99,9 @@ if "$TOKEN_SH" >/dev/null 2>&1; then
   ok "ya tienes sesión: $("$AZ" account show --query user.name -o tsv 2>/dev/null)"
 else
   echo "  Se abrirá el navegador para entrar con tu cuenta de Mutua…"
-  "$AZ" login --tenant "$TENANT" --scope "https://ai.azure.com/.default" >/dev/null || { mal "az login falló"; exit 1; }
+  MODO_LOGIN=""
+  grep -qi microsoft /proc/version 2>/dev/null && MODO_LOGIN="--use-device-code"   # WSL: sin navegador, código en pantalla
+  "$AZ" login --tenant "$TENANT" --scope "https://ai.azure.com/.default" $MODO_LOGIN >/dev/null || { mal "az login falló"; exit 1; }
   "$TOKEN_SH" >/dev/null 2>&1 && ok "sesión iniciada" || { mal "sigo sin token: mira ~/.pi/azure-token.log"; exit 1; }
 fi
 

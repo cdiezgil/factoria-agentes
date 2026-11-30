@@ -1,5 +1,5 @@
 #!/bin/bash
-# Instala el equipo de agentes en un Mac (portátil de empresa incluido: sin brew ni sudo).
+# Instala el equipo de agentes en macOS o Linux/WSL (portátil de empresa incluido: sin brew ni sudo).
 #
 # Requisitos: tener en ~/Projects las carpetas "factoria-agentes" (esta) y "pi-equipo",
 # y Node.js 22.19+ instalado con nvm. Se puede ejecutar varias veces sin duplicar nada.
@@ -10,7 +10,8 @@ FACTORIA="$(cd "$(dirname "$0")/.." && pwd)"
 PI_EQUIPO="$(cd "$FACTORIA/.." && pwd)/pi-equipo"
 PERFIL="jira-bitbucket"
 [ "${1:-}" = "--perfil" ] && PERFIL="${2:-jira-bitbucket}"
-ZSHENV="$HOME/.zshenv"
+ENVFILE="$HOME/.equipo.env"
+SO="$(uname -s)"; grep -qi microsoft /proc/version 2>/dev/null && SO="WSL"
 ok()  { echo "  [ok] $*"; }
 mal() { echo "  [!!] $*"; }
 pregunta() { local v; read -r -p "  $1 [$2]: " v; echo "${v:-$2}"; }
@@ -24,19 +25,43 @@ NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 PREFIX=$(npm config get prefix)
 case "$PREFIX" in "$HOME"*) ok "npm instala en tu usuario ($PREFIX)" ;; *) mal "npm instala en $PREFIX (necesitaría sudo): usa Node de nvm"; exit 1 ;; esac
 
-echo "== 2. Certificados de la empresa (inspección SSL)"
-CERT_LINEA=""
+echo "== 2. Red de la empresa (proxy y certificados) · sistema: $SO"
+RED_LINEAS=""
+# Proxy: variables de entorno o configuración de npm
+PX="${HTTPS_PROXY:-${https_proxy:-${HTTP_PROXY:-${http_proxy:-}}}}"
+if [ -z "$PX" ]; then
+  NPX=$(npm config get https-proxy 2>/dev/null); [ "$NPX" = "null" ] && NPX=""
+  [ -n "$NPX" ] || { NPX=$(npm config get proxy 2>/dev/null); [ "$NPX" = "null" ] && NPX=""; }
+  if [ -n "$NPX" ]; then PX="$NPX"; export HTTPS_PROXY="$PX" HTTP_PROXY="$PX"; RED_LINEAS="export HTTPS_PROXY=\"$PX\" HTTP_PROXY=\"$PX\""; fi
+fi
+if [ -n "$PX" ]; then
+  export NODE_USE_ENV_PROXY=1
+  RED_LINEAS="$RED_LINEAS
+export NODE_USE_ENV_PROXY=1"
+  ok "proxy: $(echo "$PX" | sed -E 's#//[^@/]*@#//***@#')"
+fi
 # Se prueba contra el registro de npm: algunos dominios (p. ej. pi.dev) los bloquea la red de la empresa
 prueba() { node "$@" -e "fetch('https://registry.npmjs.org/').then(()=>process.exit(0)).catch(e=>{console.error('    ('+(e.cause&&e.cause.code||e.message)+')');process.exit(1)})"; }
-if prueba 2>/dev/null; then ok "Node ya confía en los certificados"
-elif prueba --use-system-ca 2>/dev/null; then CERT_LINEA='export NODE_OPTIONS="--use-system-ca"'; export NODE_OPTIONS="--use-system-ca"; ok "con --use-system-ca"
+if prueba 2>/dev/null; then ok "Node conecta por HTTPS"
+elif prueba --use-system-ca 2>/dev/null; then RED_LINEAS="$RED_LINEAS
+export NODE_OPTIONS=\"--use-system-ca\""; export NODE_OPTIONS="--use-system-ca"; ok "con --use-system-ca"
 else
   B="$HOME/.corp-ca-bundle.pem"
-  security find-certificate -a -p /Library/Keychains/System.keychain /System/Library/Keychains/SystemRootCertificates.keychain > "$B" 2>/dev/null
-  if NODE_EXTRA_CA_CERTS="$B" prueba; then CERT_LINEA="export NODE_EXTRA_CA_CERTS=\"$B\""; export NODE_EXTRA_CA_CERTS="$B"; ok "con el llavero exportado a $B"
-  else mal "Node no consigue conectar por HTTPS: revisa proxy/certificados con IT"; exit 1; fi
+  if [ "$SO" = "Darwin" ]; then
+    security find-certificate -a -p /Library/Keychains/System.keychain /System/Library/Keychains/SystemRootCertificates.keychain > "$B" 2>/dev/null
+  else
+    for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt; do [ -f "$f" ] && { cp "$f" "$B"; break; }; done
+  fi
+  if [ -s "$B" ] && NODE_EXTRA_CA_CERTS="$B" prueba; then
+    RED_LINEAS="$RED_LINEAS
+export NODE_EXTRA_CA_CERTS=\"$B\""; export NODE_EXTRA_CA_CERTS="$B"; ok "con los certificados del sistema ($B)"
+  else
+    mal "Node no consigue conectar por HTTPS."
+    echo "      Si es un timeout: tu red necesita proxy. Define HTTPS_PROXY (o 'npm config set https-proxy <url>') y repite."
+    [ "$SO" = "WSL" ] && echo "      En WSL, si el certificado de la empresa solo está en Windows: expórtalo (.crt, Base-64), cópialo a /usr/local/share/ca-certificates/ y ejecuta 'sudo update-ca-certificates' (o pídeselo a IT)."
+    exit 1
+  fi
 fi
-
 echo "== 3. Pi"
 if command -v pi >/dev/null; then ok "pi $(pi --version 2>/dev/null)"
 else npm install -g --ignore-scripts @earendil-works/pi-coding-agent >/dev/null 2>&1 && ok "pi instalado" || { mal "no pude instalar pi con npm"; exit 1; }; fi
@@ -50,24 +75,22 @@ USUARIO="${EQUIPO_USUARIO:-$(pregunta "Usuario (para tu etiqueta agentes-<usuari
 EMAIL="${EQUIPO_EMAIL:-$(pregunta "Email corporativo (para asignarte tareas en Jira)" "$(git config --global user.email 2>/dev/null)")}"
 ok "etiqueta: agentes-$USUARIO · email: $EMAIL"
 
-echo "== 6. Entorno (~/.zshenv)"
-touch "$ZSHENV"
-if grep -q "# >>> equipo de agentes" "$ZSHENV"; then
-  # Sustituye el bloque anterior
-  awk '/# >>> equipo de agentes/{s=1} !s{print} /# <<< equipo de agentes/{s=0}' "$ZSHENV" > "$ZSHENV.tmp" && mv "$ZSHENV.tmp" "$ZSHENV"
-fi
+echo "== 6. Entorno ($ENVFILE, cargado desde zsh y bash)"
 {
-  echo "# >>> equipo de agentes (instalar_equipo.sh)"
+  echo "# Equipo de agentes (generado por instalar_equipo.sh; se puede volver a generar)"
   echo "export PATH=\"\$HOME/.azure-cli-env/bin:\$HOME/.local/bin:$FACTORIA/$PERFIL:\$PATH\""
   echo "export PI_EQUIPO_DIR=\"$FACTORIA\""
   echo "export EQUIPO_PERFIL=\"$PERFIL\""
   echo "export EQUIPO_USUARIO=\"$USUARIO\""
   echo "export EQUIPO_EMAIL=\"$EMAIL\""
-  [ -n "$CERT_LINEA" ] && echo "$CERT_LINEA"
-  echo "# <<< equipo de agentes"
-} >> "$ZSHENV"
-ok "bloque actualizado en $ZSHENV"
-
+  [ -n "$RED_LINEAS" ] && printf '%s\n' "$RED_LINEAS" | sed '/^$/d'
+} > "$ENVFILE"
+for rc in "$HOME/.zshenv" "$HOME/.bashrc" "$HOME/.profile"; do
+  [ "$rc" = "$HOME/.zshenv" ] || [ -f "$rc" ] || [ "$SO" != "Darwin" ] || continue
+  touch "$rc"
+  grep -q '\.equipo\.env' "$rc" || printf '\n[ -f "$HOME/.equipo.env" ] && . "$HOME/.equipo.env"\n' >> "$rc"
+done
+ok "entorno en $ENVFILE"
 echo "== 7. Comandos 'equipo' y 'nuevo-proyecto'"
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/bash\nexec "%s/scripts/start_t3.sh" "$@"\n' "$FACTORIA" > "$HOME/.local/bin/equipo"
@@ -93,6 +116,6 @@ echo "== 10. Azure AI Foundry"
 bash "$FACTORIA/scripts/instalar_foundry.sh" | sed 's/^/  /'
 
 echo
-echo "Listo. Abre una Terminal NUEVA y, en la carpeta de tu proyecto:"
+echo "Listo. Abre una Terminal NUEVA (o ejecuta: . ~/.equipo.env) y, en la carpeta de tu proyecto:"
 echo "  nuevo-proyecto <carpeta> --perfil $PERFIL ...   (una vez por proyecto)"
 echo "  equipo                                          (arranca T3)"
