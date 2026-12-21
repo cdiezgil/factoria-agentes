@@ -25,6 +25,8 @@ Cada perfil tiene un `<rol>.md` por rol, unas convenciones comunes (`_*.md`) que
 
 5. Conecta tu cuenta de Claude: abre `pi`, escribe `/login`, elige **Anthropic** e inicia sesión en el navegador. Pi guarda y renueva la sesión; no hay claves que gestionar. Comprobación: `pi auth check --provider anthropic`.
 
+Opciones (`--perfil`, `--actualizar`…), qué toca en tu máquina, problemas habituales y cómo actualizar o desinstalar: [INSTALACION.md](INSTALACION.md).
+
 ## Uso
 
 ```bash
