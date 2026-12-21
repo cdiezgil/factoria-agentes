@@ -1,3 +1,5 @@
+> **Repo archivado.** Su contenido (perfiles, scripts e instalación) vive ahora en [cdiezgil/pi-equipo](https://github.com/cdiezgil/pi-equipo), carpetas `perfiles/` y `scripts/`. Instalación: [INSTALACION.md](https://github.com/cdiezgil/pi-equipo/blob/main/INSTALACION.md).
+
 # factoria-agentes
 
 Roles, convenciones y scripts del **equipo de agentes** (coordinador, analista, programador, cyber y qa) para trabajar con [Pi](https://pi.dev) + [T3 Code](https://t3.codes) y la extensión **pi-equipo**.
