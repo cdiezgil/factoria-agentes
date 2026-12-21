@@ -1,7 +1,6 @@
 {
   "comunes": ["_jira.md", "_bitbucket.md", "_t3.md"],
   "porDefecto": {
-    "modelo": "azure-foundry/claude-sonnet-4-6",
     "razonamiento": "medium",
     "escritura": "ninguna"
   },
@@ -11,10 +10,10 @@
       "escritura": "alcance",
       "alcance": ["AGENTS.md", "DESIGN.md", "CLAUDE.md", "docs/**", "*/AGENTS.md", "*/DESIGN.md", "*/docs/**"]
     },
-    "analista":    { "razonamiento": "high" },
-    "programador": { "razonamiento": "high", "escritura": "alcance" },
-    "cyber":       { "razonamiento": "high" },
-    "qa":          { "razonamiento": "medium" }
+    "analista":    { "razonamiento": "high", "modelo": "anthropic/claude-opus-5-5" },
+    "programador": { "razonamiento": "high", "escritura": "alcance", "modelo": "anthropic/claude-opus-5-5" },
+    "cyber":       { "razonamiento": "high", "modelo": "anthropic/claude-opus-5-5" },
+    "qa":          { "razonamiento": "medium", "modelo": "anthropic/claude-sonnet-5-5" }
   },
   "ignorar": ["graphify-out/**", "*/graphify-out/**"]
 }

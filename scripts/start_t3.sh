@@ -3,7 +3,7 @@
 # (T3 crea ahí el proyecto si no existe). Uso: equipo [opciones de t3]
 FACTORIA="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
 export PI_EQUIPO_DIR="${PI_EQUIPO_DIR:-$FACTORIA}"
-export PATH="$HOME/.azure-cli-env/bin:$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 unset POOL_ROL POOL_TMUX_SESSION POOL_DIR
 
 command -v pi >/dev/null || { echo "[-] Falta 'pi'"; exit 1; }
@@ -16,7 +16,5 @@ case "$PERFIL" in
   github)
     command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || echo "[!] 'gh' no está o no está autenticado (gh auth login)" ;;
 esac
-if [ -x "$HOME/.pi/get-azure-token.sh" ]; then
-  "$HOME/.pi/get-azure-token.sh" >/dev/null 2>&1 || echo "[!] Sin token de Azure Foundry: 'az login' (detalle en ~/.pi/azure-token.log)"
-fi
+pi auth check --provider anthropic >/dev/null 2>&1 || echo "[!] Pi no tiene tu cuenta de Claude: abre 'pi' y escribe /login"
 if command -v t3 >/dev/null; then exec t3 "$@"; else exec npx t3@latest "$@"; fi
